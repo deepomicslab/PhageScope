@@ -1,3 +1,5 @@
+> **Note (v2.2):** The up-to-date PhageScope v2.2 documentation, workflow guides, FAQ, and REST API reference are now hosted natively at **[https://phagescope.deepomics.org/tutorial](https://phagescope.deepomics.org/tutorial)**. The markdown files in this folder are archived from Version 1.0.
+
 # Welcome to PhageScope
 
 [PhageScope](https://phagescope.deepomics.org/) is an online bacteriophage database, including 873,718 phage sequences with comprehensive annotations. PhageScope incorporates automatic analysis and interactive visualization.
