@@ -1,0 +1,193 @@
+#!/usr/bin/env python3
+"""
+Screen a list of PhageScope phages for therapeutic / biosafety suitability via the
+public read-only REST API: lifestyle (virulent vs temperate), CheckV completeness,
+host evidence source, VFDB virulence factors, CARD AMR genes, anti-CRISPR proteins,
+CRISPR arrays, tRNAs, and transcription terminators.
+
+Pairs directly with filter_host_provenance.py (--accids-out) and fetch_phages.py.
+Standard library only (Python 3.8+, no external dependencies).
+
+Examples:
+  # Screen specific phage accessions
+  python3 screen_phage_safety.py --accid NC_002486.1 --accid NC_014036.1 --out safety_matrix.tsv
+
+  # Screen candidate phages exported by filter_host_provenance.py
+  python3 screen_phage_safety.py --accid-file kp_isolates_accids.txt \
+      --out kp_safety.tsv --safe-accids-out kp_strict_lytic_safe.txt
+"""
+import argparse
+import csv
+import json
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+DEFAULT_BASE = "https://phagescope.deepomics.org/api"
+USER_AGENT = "PhageScope-Scripts/1.0 (https://github.com/deepomicslab/PhageScope)"
+HIGH_QUALITY_TIERS = {"complete", "high-quality"}
+
+
+def get_json(base: str, endpoint: str, params: Dict[str, Any], timeout: int = 30, retries: int = 3) -> Any:
+    url = f"{base.rstrip('/')}{endpoint}?{urllib.parse.urlencode(params)}"
+    last_err: Optional[Exception] = None
+    for attempt in range(1, retries + 1):
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            if exc.code == 429 or 500 <= exc.code < 600:
+                wait = float(exc.headers.get("Retry-After") or (attempt * 2))
+                time.sleep(min(wait, 15.0))
+                last_err = exc
+                continue
+            raise
+        except urllib.error.URLError as exc:
+            time.sleep(attempt * 1.5)
+            last_err = exc
+    raise RuntimeError(f"Request failed after {retries} attempts: {url} ({last_err})")
+
+
+def summarize_hits(items: List[Dict[str, Any]], key_candidates: List[str]) -> str:
+    labels: List[str] = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        for k in key_candidates:
+            v = item.get(k)
+            if v:
+                labels.append(str(v))
+                break
+    return ";".join(dict.fromkeys(labels))
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Build a biosafety & lifestyle screening TSV for candidate phages via PhageScope API."
+    )
+    parser.add_argument("--base-url", default=DEFAULT_BASE, help="PhageScope API base URL")
+    parser.add_argument("--accid", action="append", default=[], help="Phage accession ID (repeatable)")
+    parser.add_argument("--accid-file", type=Path, help="File with one accession ID per line")
+    parser.add_argument("--max-phages", type=int, default=0, help="Optional cap on number of phages to screen (0 = all)")
+    parser.add_argument("--out", type=Path, required=True, help="Output safety screening TSV")
+    parser.add_argument(
+        "--safe-accids-out",
+        type=Path,
+        help="Optional text file listing accession IDs passing strict_lytic_safe (virulent + 0 VF + 0 AMR + Complete/High-quality)",
+    )
+    parser.add_argument("--delay", type=float, default=0.1, help="Polite delay between phages (seconds)")
+    args = parser.parse_args()
+
+    accids: List[str] = [a.strip() for a in args.accid if a.strip()]
+    if args.accid_file:
+        for line in args.accid_file.read_text(encoding="utf-8").splitlines():
+            tok = line.strip()
+            if tok and not tok.startswith("#"):
+                accids.append(tok.split("\t")[0].strip())
+    accids = list(dict.fromkeys(accids))
+    if args.max_phages > 0:
+        accids = accids[: args.max_phages]
+
+    if not accids:
+        print("[ERROR] Provide at least one --accid or --accid-file.", file=sys.stderr)
+        return 2
+
+    rows: List[Dict[str, Any]] = []
+    safe_accids: List[str] = []
+
+    for idx, acc in enumerate(accids, 1):
+        try:
+            detail = get_json(args.base_url, "/phage/detail", {"accid": acc})
+        except urllib.error.HTTPError as exc:
+            print(f"[{idx}/{len(accids)}] [WARN] {acc}: HTTP {exc.code}", file=sys.stderr)
+            continue
+
+        pid = detail.get("id")
+        if pid is None:
+            continue
+
+        arvf = get_json(args.base_url, "/phage/arvf/", {"phageid": pid})
+        vf_list = (arvf.get("vf") or []) if isinstance(arvf, dict) else []
+        ar_list = (arvf.get("ar") or []) if isinstance(arvf, dict) else []
+
+        acr_list = get_json(args.base_url, "/phage/anticrispr/", {"phageid": pid})
+        crispr_list = get_json(args.base_url, "/phage/crispr/", {"phageid": pid})
+        trna_list = get_json(args.base_url, "/phage/trnas/", {"phageid": pid})
+        term_list = get_json(args.base_url, "/phage/terminator/", {"phageid": pid})
+
+        lifestyle = str(detail.get("lifestyle") or "")
+        completeness = str(detail.get("completeness") or "")
+        is_safe = (
+            lifestyle.lower() == "virulent"
+            and len(vf_list) == 0
+            and len(ar_list) == 0
+            and completeness.lower() in HIGH_QUALITY_TIERS
+        )
+        canonical_acc = str(detail.get("Acession_ID") or acc)
+        if is_safe:
+            safe_accids.append(canonical_acc)
+
+        row = {
+            "accession": canonical_acc,
+            "phage_id": pid,
+            "length": detail.get("length", ""),
+            "gc_content": detail.get("gc_content", ""),
+            "completeness": completeness,
+            "lifestyle": lifestyle,
+            "taxonomy": detail.get("taxonomy") or "",
+            "host": detail.get("host") or "",
+            "host_source": detail.get("host_source") or "",
+            "vf_count": len(vf_list),
+            "amr_count": len(ar_list),
+            "anticrispr_count": len(acr_list) if isinstance(acr_list, list) else 0,
+            "crispr_count": len(crispr_list) if isinstance(crispr_list, list) else 0,
+            "trna_count": len(trna_list) if isinstance(trna_list, list) else 0,
+            "terminator_count": len(term_list) if isinstance(term_list, list) else 0,
+            "strict_lytic_safe": "true" if is_safe else "false",
+            "vf_hits": summarize_hits(vf_list, ["Aligned_Protein_in_VFDB", "Protein_id"]),
+            "amr_hits": summarize_hits(ar_list, ["Aligned_Protein_in_CARD", "ARO_Name", "Protein_id"]),
+        }
+        rows.append(row)
+        flag = "SAFE" if is_safe else "FLAG"
+        print(
+            f"[{idx}/{len(accids)}] [{flag}] {canonical_acc} | {lifestyle or 'unknown'} | {completeness or 'unknown'} | "
+            f"VF={len(vf_list)} AMR={len(ar_list)} Acr={row['anticrispr_count']} tRNA={row['trna_count']} | "
+            f"host={row['host']} ({row['host_source']})"
+        )
+        if idx < len(accids) and args.delay > 0:
+            time.sleep(args.delay)
+
+    fieldnames = [
+        "accession", "phage_id", "length", "gc_content", "completeness", "lifestyle",
+        "taxonomy", "host", "host_source", "vf_count", "amr_count", "anticrispr_count",
+        "crispr_count", "trna_count", "terminator_count", "strict_lytic_safe", "vf_hits", "amr_hits",
+    ]
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    with open(args.out, "w", encoding="utf-8", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=fieldnames, delimiter="\t", lineterminator="\n")
+        w.writeheader()
+        w.writerows(rows)
+
+    print(
+        f"\nScreened {len(rows):,} phage(s): {len(safe_accids):,} passed strict_lytic_safe "
+        f"(virulent + 0 VF + 0 AMR + Complete/High-quality). Saved -> {args.out}"
+    )
+
+    if args.safe_accids_out:
+        args.safe_accids_out.parent.mkdir(parents=True, exist_ok=True)
+        args.safe_accids_out.write_text(
+            "\n".join(safe_accids) + ("\n" if safe_accids else ""),
+            encoding="utf-8",
+        )
+        print(f"Saved {len(safe_accids):,} strict_lytic_safe accession IDs -> {args.safe_accids_out}")
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

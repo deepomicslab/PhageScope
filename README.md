@@ -56,12 +56,31 @@ Run full pipelines or individual modules directly in the browser without install
 
 ---
 
+## Helper Scripts (`scripts/`)
+
+Zero-dependency Python 3 (3.8+) command-line utilities for validating web uploads, querying the public REST API, screening therapeutic candidates, and processing downloaded genomes and structures offline. See [`scripts/README.md`](scripts/README.md) for full examples and an end-to-end therapeutic screening workflow.
+
+| Category | Script | What It Does |
+| :--- | :--- | :--- |
+| **Pre-Upload QC** | [`scripts/check_fasta_for_upload.py`](scripts/check_fasta_for_upload.py) | Validate DNA/protein FASTA syntax, duplicate IDs, lengths (`< 1 kb` iPHoP check), and 10 MB limit; clean and split into `<= 9.5 MB` upload chunks. |
+| **Pre-Upload QC** | [`scripts/check_structure_for_foldseek.py`](scripts/check_structure_for_foldseek.py) | Validate `.pdb`/`.cif` chains, `CA` atoms, waters/HETATM, and pLDDT/B-factors; extract clean single-chain/model PDBs for Foldseek search. |
+| **Public API** | [`scripts/fetch_phages.py`](scripts/fetch_phages.py) | Fetch phage metadata, vOTU details, catalog pages, and batch-download `.fasta`, `.gff3`, and `.gbk` files. |
+| **Public API** | [`scripts/fetch_votu_members.py`](scripts/fetch_votu_members.py) | Browse 607,395 MIUViG vOTUs and export member genome tables and accession lists by CheckV quality. |
+| **Public API** | [`scripts/fetch_protein_family.py`](scripts/fetch_protein_family.py) | Browse families by functional class (`lysis`, `tail`, etc.) and export `members.tsv`, FAMSA/FastTree trees (`.nwk`), synteny JSON, and paginated 3D `.tar` bundles. |
+| **Public API** | [`scripts/fetch_protein_structure.py`](scripts/fetch_protein_structure.py) | Batch-check 9-source 3D structure availability (`<= 200` IDs/request) and download best `.pdb`/`.cif` models. |
+| **Host & Safety** | [`scripts/filter_host_provenance.py`](scripts/filter_host_provenance.py) | Download and filter the 30 MB v2.2 Direct-Evidence Host Provenance archive (`1.35M` phages) by taxon, rank, dataset, `--direct-only`, and `--isolates-only`. |
+| **Host & Safety** | [`scripts/screen_phage_safety.py`](scripts/screen_phage_safety.py) | Build a biosafety matrix TSV (lifestyle, CheckV, VFDB virulence, CARD AMR, anti-CRISPR, CRISPR, tRNAs) and export `strict_lytic_safe` candidates. |
+| **Offline Tools** | [`scripts/extract_proteins_from_gff.py`](scripts/extract_proteins_from_gff.py) | Convert PhageScope `.fasta` + `.gff3` pairs offline into Table 11 `.faa` proteins, `.ffn` CDS, and gene TSVs with `--product-filter`. |
+| **Offline Tools** | [`scripts/summarize_phage_cohort.py`](scripts/summarize_phage_cohort.py) | Stream-summarize and filter any PhageScope metadata TSV (CheckV, lifestyle, length quartiles/N50, top hosts & taxa) in text or Markdown. |
+
+---
+
 ## Programmatic Access & Bulk Downloads (CC BY 4.0)
 
 All datasets, annotations, host provenance tables, and 3D structure bundles are openly accessible without authentication via the [Download](https://phagescope.deepomics.org/download) page or the public read-only REST API (`https://phagescope.deepomics.org/api`):
 
 ```bash
-# 1. Fetch JSON metadata for Escherichia phage P2 (NC_001609.1)
+# 1. Fetch JSON metadata for Enterobacteria phage P4 (NC_001609.1)
 curl -s "https://phagescope.deepomics.org/api/phage/detail?accid=NC_001609.1" | python3 -m json.tool | head -n 25
 
 # 2. Download nucleotide FASTA and GFF3 annotation
