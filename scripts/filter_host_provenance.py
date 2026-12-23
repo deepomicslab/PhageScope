@@ -19,6 +19,7 @@ import gzip
 import io
 import sys
 import tarfile
+import urllib.parse
 import urllib.request
 from collections import Counter
 from pathlib import Path
@@ -34,7 +35,15 @@ USER_AGENT = "PhageScope-Scripts/1.0 (https://github.com/deepomicslab/PhageScope
 VALID_RANKS = ["Any", "Species", "Genus", "Family", "Order", "Class", "Phylum"]
 
 
+def validate_http_url(url: str) -> str:
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme not in ("https", "http") or not parsed.netloc:
+        raise ValueError(f"Only http:// and https:// URLs are permitted: {url!r}")
+    return url
+
+
 def download_archive(url: str, dest: Path) -> None:
+    validate_http_url(url)
     print(f"Downloading {url} -> {dest} ...")
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -118,7 +127,11 @@ def main() -> int:
 
     if not args.archive.is_file():
         if args.download:
-            download_archive(args.archive_url, args.archive)
+            try:
+                download_archive(args.archive_url, args.archive)
+            except ValueError as exc:
+                print(f"[ERROR] {exc}", file=sys.stderr)
+                return 2
         else:
             print(
                 f"[ERROR] Archive not found: {args.archive}. Pass --download to fetch it (~30 MB).",

@@ -22,6 +22,7 @@ Examples:
 import argparse
 import csv
 import json
+import re
 import sys
 import time
 import urllib.error
@@ -32,9 +33,22 @@ from typing import Any, Dict, Optional
 
 DEFAULT_BASE = "https://phagescope.deepomics.org/api"
 USER_AGENT = "PhageScope-Scripts/1.0 (https://github.com/deepomicslab/PhageScope)"
+STRUCTURE_PAGE_DELAY_SEC = 1.0
+
+
+def validate_http_url(url: str) -> str:
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme not in ("https", "http") or not parsed.netloc:
+        raise ValueError(f"Only http:// and https:// URLs are permitted: {url!r}")
+    return url
+
+
+def safe_filename(text: str, fallback: str = "family") -> str:
+    return re.sub(r"[^A-Za-z0-9._-]+", "_", text).strip("._") or fallback
 
 
 def http_get_response(url: str, timeout: int = 60, retries: int = 3):
+    validate_http_url(url)
     last_err: Optional[Exception] = None
     for attempt in range(1, retries + 1):
         req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
@@ -43,7 +57,7 @@ def http_get_response(url: str, timeout: int = 60, retries: int = 3):
         except urllib.error.HTTPError as exc:
             if exc.code == 429 or 500 <= exc.code < 600:
                 wait = float(exc.headers.get("Retry-After") or (attempt * 2))
-                time.sleep(min(wait, 15.0))
+                time.sleep(min(max(wait, 1.0), 65.0))
                 last_err = exc
                 continue
             raise
@@ -84,8 +98,8 @@ def main() -> int:
     parser.add_argument(
         "--max-structure-pages",
         type=int,
-        default=0,
-        help="Optional cap on number of .tar archive pages to download (0 = all pages)",
+        default=1,
+        help="Max .tar archive pages (~1,000 structures/page) per run (default: 1; pass N > 1 explicitly for multi-page)",
     )
     parser.add_argument(
         "--after",
@@ -93,6 +107,12 @@ def main() -> int:
         help="Optional resume cursor (X-Structure-Bulk-Next-After) for paginated --structures downloads",
     )
     args = parser.parse_args()
+
+    try:
+        validate_http_url(args.base_url)
+    except ValueError as exc:
+        print(f"[ERROR] {exc}", file=sys.stderr)
+        return 2
 
     if args.stats:
         stats = get_json(args.base_url, "/protein_families/stats/", {})
@@ -113,7 +133,7 @@ def main() -> int:
             f"(showing top {len(results)})"
         )
         args.out_dir.mkdir(parents=True, exist_ok=True)
-        out_tsv = args.out_dir / f"families_{args.browse_class.strip().replace(' ', '_')}.tsv"
+        out_tsv = args.out_dir / f"families_{safe_filename(args.browse_class.strip(), 'class')}.tsv"
         fields = [
             "family_id", "consensus_product", "dominant_class",
             "member_count", "db_member_count", "subfamily_count", "representative_protein_id",
@@ -135,10 +155,11 @@ def main() -> int:
     if not fid:
         parser.print_help()
         return 0
+    safe_fid = safe_filename(fid, "family")
     args.out_dir.mkdir(parents=True, exist_ok=True)
 
     detail = get_json(args.base_url, "/protein_family/detail", {"family_id": fid})
-    detail_path = args.out_dir / f"{fid}_detail.json"
+    detail_path = args.out_dir / f"{safe_fid}_detail.json"
     detail_path.write_text(json.dumps(detail, indent=2, ensure_ascii=False), encoding="utf-8")
     print(
         f"Family {fid}: consensus='{detail.get('consensus_product')}' | "
@@ -148,7 +169,7 @@ def main() -> int:
 
     if args.members:
         url = f"{args.base_url.rstrip('/')}/protein_family/members.tsv?{urllib.parse.urlencode({'family_id': fid})}"
-        out_tsv = args.out_dir / f"{fid}_members.tsv"
+        out_tsv = args.out_dir / f"{safe_fid}_members.tsv"
         with http_get_response(url, timeout=120) as resp, open(out_tsv, "wb") as fh:
             while True:
                 chunk = resp.read(1 << 18)
@@ -159,21 +180,22 @@ def main() -> int:
 
     if args.tree:
         tree = get_json(args.base_url, "/protein_family/tree", {"family_id": fid})
-        tree_json = args.out_dir / f"{fid}_tree.json"
+        tree_json = args.out_dir / f"{safe_fid}_tree.json"
         tree_json.write_text(json.dumps(tree, indent=2, ensure_ascii=False), encoding="utf-8")
         print(f"Saved tree JSON -> {tree_json} (n_sequences={tree.get('n_sequences')}, method={tree.get('method')})")
         if tree.get("newick"):
-            nwk_path = args.out_dir / f"{fid}_tree.nwk"
+            nwk_path = args.out_dir / f"{safe_fid}_tree.nwk"
             nwk_path.write_text(str(tree["newick"]).strip() + "\n", encoding="utf-8")
             print(f"Saved Newick tree -> {nwk_path}")
 
     if args.synteny:
         syn = get_json(args.base_url, "/protein_family/synteny", {"family_id": fid})
-        syn_path = args.out_dir / f"{fid}_synteny.json"
+        syn_path = args.out_dir / f"{safe_fid}_synteny.json"
         syn_path.write_text(json.dumps(syn, indent=2, ensure_ascii=False), encoding="utf-8")
         print(f"Saved synteny JSON -> {syn_path} (phages={len(syn.get('phages') or [])})")
 
     if args.structures:
+        max_pages = max(1, args.max_structure_pages) if args.max_structure_pages > 0 else 1
         cursor: Optional[str] = args.after
         page = 1
         while True:
@@ -189,7 +211,7 @@ def main() -> int:
                     break
                 raise
             with resp:
-                out_tar = args.out_dir / f"{fid}_structures_part{page:03d}.tar"
+                out_tar = args.out_dir / f"{safe_fid}_structures_part{page:03d}.tar"
                 with open(out_tar, "wb") as fh:
                     while True:
                         chunk = resp.read(1 << 20)
@@ -203,15 +225,15 @@ def main() -> int:
             )
             if not next_cursor:
                 break
-            if args.max_structure_pages and page >= args.max_structure_pages:
+            if page >= max_pages:
                 print(
-                    f"Stopped at --max-structure-pages={args.max_structure_pages}; "
-                    f"resume with --after '{next_cursor}'"
+                    f"Stopped at --max-structure-pages={max_pages} (polite default cap; "
+                    f"resume with --after '{next_cursor}')"
                 )
                 break
             cursor = next_cursor
             page += 1
-            time.sleep(0.2)
+            time.sleep(STRUCTURE_PAGE_DELAY_SEC)
 
     return 0
 

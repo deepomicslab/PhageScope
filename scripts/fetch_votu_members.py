@@ -29,10 +29,18 @@ from typing import Any, Dict, List, Optional
 
 DEFAULT_BASE = "https://phagescope.deepomics.org/api"
 USER_AGENT = "PhageScope-Scripts/1.0 (https://github.com/deepomicslab/PhageScope)"
+MIN_DELAY_SEC = 0.1
+
+
+def validate_http_url(url: str) -> str:
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme not in ("https", "http") or not parsed.netloc:
+        raise ValueError(f"Only http:// and https:// URLs are permitted: {url!r}")
+    return url
 
 
 def get_json(base: str, endpoint: str, params: Dict[str, Any], timeout: int = 30, retries: int = 3) -> Any:
-    url = f"{base.rstrip('/')}{endpoint}?{urllib.parse.urlencode(params)}"
+    url = validate_http_url(f"{base.rstrip('/')}{endpoint}?{urllib.parse.urlencode(params)}")
     last_err: Optional[Exception] = None
     for attempt in range(1, retries + 1):
         req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
@@ -42,7 +50,7 @@ def get_json(base: str, endpoint: str, params: Dict[str, Any], timeout: int = 30
         except urllib.error.HTTPError as exc:
             if exc.code == 429 or 500 <= exc.code < 600:
                 wait = float(exc.headers.get("Retry-After") or (attempt * 2))
-                time.sleep(min(wait, 15.0))
+                time.sleep(min(max(wait, 1.0), 65.0))
                 last_err = exc
                 continue
             raise
@@ -79,8 +87,15 @@ def main() -> int:
     parser.add_argument("--representatives-only", action="store_true", help="Keep only vOTU representative genomes")
     parser.add_argument("--out-tsv", type=Path, help="Output TSV path")
     parser.add_argument("--accids-out", type=Path, help="Optional output file of unique phage accession IDs")
-    parser.add_argument("--delay", type=float, default=0.1, help="Polite delay between paginated requests (seconds)")
+    parser.add_argument("--delay", type=float, default=0.15, help="Polite delay between paginated requests in seconds (min 0.1)")
     args = parser.parse_args()
+
+    try:
+        validate_http_url(args.base_url)
+    except ValueError as exc:
+        print(f"[ERROR] {exc}", file=sys.stderr)
+        return 2
+    delay = max(args.delay, MIN_DELAY_SEC)
 
     psize = max(1, min(args.pagesize, 500))
     qual_filter = {q.strip().lower() for q in args.quality.split(",") if q.strip()}
@@ -128,8 +143,7 @@ def main() -> int:
                     print(f"[{vid}] Reached --max-pages={args.max_pages} ({fetched_for_vid}/{total} scanned)")
                     break
                 page += 1
-                if args.delay > 0:
-                    time.sleep(args.delay)
+                time.sleep(delay)
             print(f"[{vid}] Scanned {fetched_for_vid:,} member(s); cumulative kept={len(all_rows):,}")
 
         fields = [
@@ -177,8 +191,8 @@ def main() -> int:
             print(f"Fetched vOTU page {page}/{args.browse_pages} ({len(batch)} rows)")
             if not batch:
                 break
-            if args.delay > 0 and page < args.browse_pages:
-                time.sleep(args.delay)
+            if page < args.browse_pages:
+                time.sleep(delay)
 
         fields = [
             "votu_id", "member_count", "average_length", "rep_phage_id",

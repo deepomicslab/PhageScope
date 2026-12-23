@@ -30,10 +30,19 @@ from typing import Any, Dict, List, Optional
 DEFAULT_BASE = "https://phagescope.deepomics.org/api"
 USER_AGENT = "PhageScope-Scripts/1.0 (https://github.com/deepomicslab/PhageScope)"
 HIGH_QUALITY_TIERS = {"complete", "high-quality"}
+DEFAULT_MAX_PHAGES = 100
+MIN_DELAY_SEC = 0.2
+
+
+def validate_http_url(url: str) -> str:
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme not in ("https", "http") or not parsed.netloc:
+        raise ValueError(f"Only http:// and https:// URLs are permitted: {url!r}")
+    return url
 
 
 def get_json(base: str, endpoint: str, params: Dict[str, Any], timeout: int = 30, retries: int = 3) -> Any:
-    url = f"{base.rstrip('/')}{endpoint}?{urllib.parse.urlencode(params)}"
+    url = validate_http_url(f"{base.rstrip('/')}{endpoint}?{urllib.parse.urlencode(params)}")
     last_err: Optional[Exception] = None
     for attempt in range(1, retries + 1):
         req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
@@ -43,7 +52,7 @@ def get_json(base: str, endpoint: str, params: Dict[str, Any], timeout: int = 30
         except urllib.error.HTTPError as exc:
             if exc.code == 429 or 500 <= exc.code < 600:
                 wait = float(exc.headers.get("Retry-After") or (attempt * 2))
-                time.sleep(min(wait, 15.0))
+                time.sleep(min(max(wait, 1.0), 65.0))
                 last_err = exc
                 continue
             raise
@@ -73,15 +82,27 @@ def main() -> int:
     parser.add_argument("--base-url", default=DEFAULT_BASE, help="PhageScope API base URL")
     parser.add_argument("--accid", action="append", default=[], help="Phage accession ID (repeatable)")
     parser.add_argument("--accid-file", type=Path, help="File with one accession ID per line")
-    parser.add_argument("--max-phages", type=int, default=0, help="Optional cap on number of phages to screen (0 = all)")
+    parser.add_argument(
+        "--max-phages",
+        type=int,
+        default=DEFAULT_MAX_PHAGES,
+        help=f"Maximum phages to screen per run (default: {DEFAULT_MAX_PHAGES}; each phage issues 6 API calls)",
+    )
     parser.add_argument("--out", type=Path, required=True, help="Output safety screening TSV")
     parser.add_argument(
         "--safe-accids-out",
         type=Path,
         help="Optional text file listing accession IDs passing strict_lytic_safe (virulent + 0 VF + 0 AMR + Complete/High-quality)",
     )
-    parser.add_argument("--delay", type=float, default=0.1, help="Polite delay between phages (seconds)")
+    parser.add_argument("--delay", type=float, default=0.25, help="Polite delay between phages in seconds (min 0.2)")
     args = parser.parse_args()
+
+    try:
+        validate_http_url(args.base_url)
+    except ValueError as exc:
+        print(f"[ERROR] {exc}", file=sys.stderr)
+        return 2
+    delay = max(args.delay, MIN_DELAY_SEC)
 
     accids: List[str] = [a.strip() for a in args.accid if a.strip()]
     if args.accid_file:
@@ -90,8 +111,14 @@ def main() -> int:
             if tok and not tok.startswith("#"):
                 accids.append(tok.split("\t")[0].strip())
     accids = list(dict.fromkeys(accids))
-    if args.max_phages > 0:
-        accids = accids[: args.max_phages]
+    max_phages = max(1, args.max_phages) if args.max_phages > 0 else DEFAULT_MAX_PHAGES
+    if len(accids) > max_phages:
+        print(
+            f"[INFO] Input list has {len(accids):,} accessions; capping this run at --max-phages={max_phages} "
+            "to respect public API rate limits (pass a higher --max-phages explicitly or run in batches).",
+            file=sys.stderr,
+        )
+        accids = accids[:max_phages]
 
     if not accids:
         print("[ERROR] Provide at least one --accid or --accid-file.", file=sys.stderr)
@@ -159,8 +186,8 @@ def main() -> int:
             f"VF={len(vf_list)} AMR={len(ar_list)} Acr={row['anticrispr_count']} tRNA={row['trna_count']} | "
             f"host={row['host']} ({row['host_source']})"
         )
-        if idx < len(accids) and args.delay > 0:
-            time.sleep(args.delay)
+        if idx < len(accids):
+            time.sleep(delay)
 
     fieldnames = [
         "accession", "phage_id", "length", "gc_content", "completeness", "lifestyle",

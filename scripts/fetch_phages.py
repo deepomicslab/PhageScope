@@ -32,9 +32,18 @@ from typing import Any, Dict, List, Optional
 
 DEFAULT_BASE = "https://phagescope.deepomics.org/api"
 USER_AGENT = "PhageScope-Scripts/1.0 (https://github.com/deepomicslab/PhageScope)"
+MIN_DELAY_SEC = 0.1
+
+
+def validate_http_url(url: str) -> str:
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme not in ("https", "http") or not parsed.netloc:
+        raise ValueError(f"Only http:// and https:// URLs are permitted: {url!r}")
+    return url
 
 
 def http_get(url: str, timeout: int = 30, retries: int = 3) -> bytes:
+    validate_http_url(url)
     last_err: Optional[Exception] = None
     for attempt in range(1, retries + 1):
         req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
@@ -44,7 +53,7 @@ def http_get(url: str, timeout: int = 30, retries: int = 3) -> bytes:
         except urllib.error.HTTPError as exc:
             if exc.code == 429 or 500 <= exc.code < 600:
                 wait = float(exc.headers.get("Retry-After") or (attempt * 2))
-                time.sleep(min(wait, 15.0))
+                time.sleep(min(max(wait, 1.0), 65.0))
                 last_err = exc
                 continue
             raise
@@ -82,8 +91,15 @@ def main() -> int:
     parser.add_argument("--catalog-pages", type=int, default=0, help="Fetch N catalog pages from /api/phage/")
     parser.add_argument("--pagesize", type=int, default=50, help="Catalog page size (max 500, default 50)")
     parser.add_argument("--out-tsv", type=Path, help="Optional TSV file to save fetched metadata rows")
-    parser.add_argument("--delay", type=float, default=0.15, help="Polite delay between requests (seconds)")
+    parser.add_argument("--delay", type=float, default=0.15, help="Polite delay between requests in seconds (min 0.1)")
     args = parser.parse_args()
+
+    try:
+        validate_http_url(args.base_url)
+    except ValueError as exc:
+        print(f"[ERROR] {exc}", file=sys.stderr)
+        return 2
+    delay = max(args.delay, MIN_DELAY_SEC)
 
     formats = [f.strip().lower() for f in args.download.split(",") if f.strip()]
     valid_formats = {"fasta": ("/phage/fasta/", ".fasta"), "gff": ("/phage/gff/", ".gff3"), "gbk": ("/phage/gbk/", ".gbk")}
@@ -133,8 +149,8 @@ def main() -> int:
                     out_file = args.out_dir / f"{stem}{ext}"
                     out_file.write_bytes(blob)
                     print(f"    saved {out_file} ({len(blob):,} bytes)")
-            if idx < len(accids) and args.delay > 0:
-                time.sleep(args.delay)
+            if idx < len(accids):
+                time.sleep(delay)
 
     elif args.catalog_pages > 0:
         psize = max(1, min(args.pagesize, 500))
@@ -145,8 +161,7 @@ def main() -> int:
             print(f"Fetched catalog page {page}/{args.catalog_pages} ({len(batch)} rows; total={data.get('count')})")
             if not data.get("next"):
                 break
-            if args.delay > 0:
-                time.sleep(args.delay)
+            time.sleep(delay)
     else:
         parser.print_help()
         return 0

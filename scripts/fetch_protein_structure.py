@@ -30,9 +30,18 @@ from typing import Any, Dict, List, Optional
 DEFAULT_BASE = "https://phagescope.deepomics.org/api"
 USER_AGENT = "PhageScope-Scripts/1.0 (https://github.com/deepomicslab/PhageScope)"
 BATCH_MAX = 200
+MIN_DELAY_SEC = 0.1
+
+
+def validate_http_url(url: str) -> str:
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme not in ("https", "http") or not parsed.netloc:
+        raise ValueError(f"Only http:// and https:// URLs are permitted: {url!r}")
+    return url
 
 
 def http_open(url: str, timeout: int = 45, retries: int = 3):
+    validate_http_url(url)
     last_err: Optional[Exception] = None
     for attempt in range(1, retries + 1):
         req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
@@ -41,7 +50,7 @@ def http_open(url: str, timeout: int = 45, retries: int = 3):
         except urllib.error.HTTPError as exc:
             if exc.code == 429 or 500 <= exc.code < 600:
                 wait = float(exc.headers.get("Retry-After") or (attempt * 2))
-                time.sleep(min(wait, 15.0))
+                time.sleep(min(max(wait, 1.0), 65.0))
                 last_err = exc
                 continue
             raise
@@ -74,8 +83,15 @@ def main() -> int:
     parser.add_argument("--report", type=Path, help="Optional TSV path to save availability summary")
     parser.add_argument("--download", action="store_true", help="Download available PDB/mmCIF coordinate files")
     parser.add_argument("--out-dir", type=Path, default=Path("phagescope_structures"), help="Download directory")
-    parser.add_argument("--delay", type=float, default=0.1, help="Polite delay between requests (seconds)")
+    parser.add_argument("--delay", type=float, default=0.15, help="Polite delay between requests in seconds (min 0.1)")
     args = parser.parse_args()
+
+    try:
+        validate_http_url(args.base_url)
+    except ValueError as exc:
+        print(f"[ERROR] {exc}", file=sys.stderr)
+        return 2
+    delay = max(args.delay, MIN_DELAY_SEC)
 
     protein_ids: List[str] = [p.strip() for p in args.protein_id if p.strip()]
     if args.id_file:
@@ -106,8 +122,8 @@ def main() -> int:
         for pid in chunk:
             info = items.get(pid)
             results[pid] = info if isinstance(info, dict) else {}
-        if start + BATCH_MAX < len(protein_ids) and args.delay > 0:
-            time.sleep(args.delay)
+        if start + BATCH_MAX < len(protein_ids):
+            time.sleep(delay)
 
     available = [pid for pid in protein_ids if results.get(pid)]
     print(f"Checked {len(protein_ids)} protein ID(s): {len(available)} with downloadable 3D structures.")
@@ -150,8 +166,8 @@ def main() -> int:
             out_path = args.out_dir / fname
             out_path.write_bytes(blob)
             print(f"[{idx}/{len(available)}] Saved {out_path} ({len(blob):,} bytes)")
-            if idx < len(available) and args.delay > 0:
-                time.sleep(args.delay)
+            if idx < len(available):
+                time.sleep(delay)
 
     return 0
 

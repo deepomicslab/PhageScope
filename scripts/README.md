@@ -98,6 +98,13 @@ python3 scripts/fetch_votu_members.py \
 
 ---
 
+## Fair Use & Rate Limits
+
+- All networked scripts are single-threaded, enforce polite inter-request delays, honor `HTTP 429` / `Retry-After` responses, and apply safe default batch caps (`screen_phage_safety.py`: `--max-phages 100`; `fetch_protein_family.py --structures`: `--max-structure-pages 1`, ~1,000 structures per page).
+- For database-wide analyses across hundreds of thousands of phages, download the bulk archives from the [Download](https://phagescope.deepomics.org/download) page (or use `filter_host_provenance.py` / `summarize_phage_cohort.py` offline) instead of iterating over the entire database via per-record API calls.
+
+---
+
 ## Documentation
 
 - [REST API and Bulk Downloads Guide](https://phagescope.deepomics.org/tutorial/guide-api-and-downloads)
