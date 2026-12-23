@@ -9,6 +9,7 @@
   <a href="https://phagescope.deepomics.org/tutorial"><img src="https://img.shields.io/badge/Documentation-User_Guides_%26_API-243b6b?style=flat-square" alt="Documentation" /></a>
   <a href="https://doi.org/10.1093/nar/gkag1226"><img src="https://img.shields.io/badge/NAR_2026-10.1093%2Fnar%2Fgkag1226-0d6859?style=flat-square" alt="NAR 2026" /></a>
   <a href="https://doi.org/10.1093/nar/gkad979"><img src="https://img.shields.io/badge/NAR_2024-10.1093%2Fnar%2Fgkad979-0d6859?style=flat-square" alt="NAR 2024" /></a>
+  <a href="https://doi.org/10.5281/zenodo.25555734"><img src="https://img.shields.io/badge/Zenodo_Dataset-10.5281%2Fzenodo.25555734-1c5fa8?style=flat-square" alt="Zenodo Dataset DOI" /></a>
   <a href="https://creativecommons.org/licenses/by/4.0/"><img src="https://img.shields.io/badge/License-CC_BY_4.0-475569?style=flat-square" alt="CC BY 4.0" /></a>
 </p>
 
@@ -95,7 +96,7 @@ curl -s "https://phagescope.deepomics.org/api/protein_family/members.tsv?family_
 curl -s "https://phagescope.deepomics.org/api/protein/structure/bulk/download/?family_id=PF_3958225" -o PF_3958225_3d.tar
 ```
 
-Full API endpoints and Python pagination recipes are documented at [REST API and Bulk Downloads](https://phagescope.deepomics.org/tutorial/guide-api-and-downloads).
+A permanent versioned snapshot of the core PhageScope v2.2 metadata, direct-evidence host provenance, and functional element tables is archived on Zenodo ([doi:10.5281/zenodo.25555734](https://doi.org/10.5281/zenodo.25555734)). Full API endpoints and Python pagination recipes are documented at [REST API and Bulk Downloads](https://phagescope.deepomics.org/tutorial/guide-api-and-downloads).
 
 ---
 
