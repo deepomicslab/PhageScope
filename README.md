@@ -1,21 +1,116 @@
-# PhageScope
-Welcome to [PhageScope](https://phagescope.deepomics.org/)! PhageScope is an online bacteriophage database that offers comprehensive annotations, including completeness assessment, phenotype annotation, taxonomic annotation, structural annotation, functional annotation, and genome comparison. 
+<p align="center">
+  <a href="https://phagescope.deepomics.org/">
+    <img src="https://phagescope.deepomics.org/og-card.png" alt="PhageScope v2.2 — Global Bacteriophage Genome, Host & 3D Protein Structure Database" width="820" />
+  </a>
+</p>
 
-PhageScope incorporates automatic analysis and interactive visualization for both curated and customized data.
+<p align="center">
+  <a href="https://phagescope.deepomics.org/"><img src="https://img.shields.io/badge/Web_Platform-phagescope.deepomics.org-1c5fa8?style=flat-square" alt="Web Platform" /></a>
+  <a href="https://phagescope.deepomics.org/tutorial"><img src="https://img.shields.io/badge/Documentation-User_Guides_%26_API-243b6b?style=flat-square" alt="Documentation" /></a>
+  <a href="https://doi.org/10.1093/nar/gkag1226"><img src="https://img.shields.io/badge/NAR_2026-10.1093%2Fnar%2Fgkag1226-0d6859?style=flat-square" alt="NAR 2026" /></a>
+  <a href="https://doi.org/10.1093/nar/gkad979"><img src="https://img.shields.io/badge/NAR_2024-10.1093%2Fnar%2Fgkad979-0d6859?style=flat-square" alt="NAR 2024" /></a>
+  <a href="https://creativecommons.org/licenses/by/4.0/"><img src="https://img.shields.io/badge/License-CC_BY_4.0-475569?style=flat-square" alt="CC BY 4.0" /></a>
+</p>
 
-Key features of PhageScope:
-+ Curated PhageScope database includes 873,718 phages, with 767,797 nonredundant sequences, from 4,723 host species, harboring 43,088,582 annotated proteins, 6,462,417 terminators, 691,091 tRNA genes, 11,516 tmRNA genes, 307,329 anti-CRISPR proteins, 56,652 CRISPR arrays, 41,609 virulent factors, 2,602 antimicrobial resistance genes, and 4,020,770 transmembrane proteins. 
-+ Automatic phage annotation and analysis with state-of-the-art tools, including completeness scoring, host assignment, lifestyle prediction, taxonomic classification, ORF and terminator localization, functional gene annotation, genome clustering, and sequence comparison, etc.
-+ Interactive visualization of completeness and phenotype distribution, structural and functional annotation, sequence alignment, comparative tree, etc. 
+# PhageScope (v2.2)
 
-![image](https://github.com/deepomicslab/PhageScope/blob/main/Figures/database.png)
+**PhageScope** ([https://phagescope.deepomics.org](https://phagescope.deepomics.org)) is an open-access bacteriophage database, automated online analysis platform, and interactive visualization suite developed by the **DeepOmics Lab**, City University of Hong Kong. No login or API key is required for browsing, online pipelines, bulk downloads, or REST API queries.
 
-![image](https://github.com/deepomicslab/PhageScope/blob/main/Figures/analysis.png)
+- **Web Platform:** [https://phagescope.deepomics.org](https://phagescope.deepomics.org)
+- **Documentation & Workflow Guides:** [https://phagescope.deepomics.org/tutorial](https://phagescope.deepomics.org/tutorial)
+- **News & Updates:** [https://phagescope.deepomics.org/news](https://phagescope.deepomics.org/news)
+- **Publications & Citations (250+ citing studies):** [https://phagescope.deepomics.org/publications](https://phagescope.deepomics.org/publications)
+- **中文简介：** [https://phagescope.deepomics.org/zh/](https://phagescope.deepomics.org/zh/)
 
-![image](https://github.com/deepomicslab/PhageScope/blob/main/Figures/visualization.png)
+---
 
-# Contact
-Please open an issue or contact Prof. LI, Shuai Cheng (shuaicli@cityu.edu.hk) if you have problems with PhageScope.
+## Database Scale (v2.2)
 
-# Reference
-Ruo Han Wang, Shuo Yang, Zhixuan Liu, Yuanzheng Zhang, Xueying Wang, Zixin Xu, Jianping Wang, and Shuai Cheng Li. Phagescope: a well-annotated bacteriophage database with automatic analyses and visualizations. Nucleic Acids Research, gkad979, 2023.
+| Layer | Coverage in PhageScope v2.2 | Standards & Resources |
+| :--- | :--- | :--- |
+| **Phage Genomes** | **2,576,926** phage records (**1,350,637** uniformly annotated core genomes + **1,226,289** mapped sequences) | **26** source collections across **12** ecological niches (incl. DeepOmics Lab **TemPhD**, RefSeq, GenBank, PhagesDB, IMG/VR, MetaVR, GPD, MGV, GOV2, CHVD, UHGV, etc.) |
+| **Species-Level vOTUs & Taxonomy** | **607,395** MIUViG vOTUs (**152,402** multi-member); **67.1%** taxonomically classified | **ICTV MSL41.v1** (realm to species); **CheckV** completeness tiers |
+| **Direct-Evidence Host Atlas** | **910,323** resolved core phages (**67.4%**) across **80** phyla, **2,421** genera, **6,811** species | Curated isolates, excised/aligned prophages, 4.49M CRISPR spacers, 2.06M host tRNAs, 95% ANI vOTU consensus; formal 6-rank **NCBI Taxonomy** |
+| **Proteins & Protein Families** | **131,509,307** indexed proteins (**71,971,209** core); **12,610,425** families & **15,570,596** subfamilies | Two-stage MMseqs2 clustering, consensus functions, **FAMSA + FastTree (LG+CAT)** trees, and gene-neighborhood synteny |
+| **3D Protein Structures** | **31.2 million** 3D structural assets directly covering **6.67M** core proteins (**58.3M+** clustered members) | **9** sources (**RCSB PDB**, **METAVR** AF3, **VAD** AF2, **BFVD v3**, **PhaRBP**, **Viro3D**, **ESMFold**, **GMPS**, **Phold**); embedded **Mol\*** viewer |
+| **Functional & Safety Elements** | **8.48M** terminators · **5.88M** transmembrane · **1.25M** tRNA/tmRNA · **436.7K** anti-CRISPR · **96.9K** CRISPR arrays · **52.1K** VFDB virulence factors · **3.1K** CARD AMR genes | TransTermHP, TMHMM, ARAGORN, tRNAscan-SE, Anti-CRISPRdb, AcRanker, CRISPRCasFinder, VFDB, CARD |
+
+<p align="center">
+  <img src="https://phagescope.deepomics.org/tutorial-assets/Figures/overview.jpg" alt="PhageScope platform overview" width="800" />
+</p>
+
+---
+
+## Automated Online Analysis & Interactive Visualization
+
+Run full pipelines or individual modules directly in the browser without installation:
+
+- **Metagenomic Assembly & Contig QC:** **PALACE** paired-end phage assembly (SRA / `fastq.gz` URL / upload), **viralVerify** contig classification, and **CheckV** completeness scoring.
+- **Host, Lifestyle & Taxonomy (with Cross-Validation):**
+  - **Host Assignment (v2.2):** Direct biological evidence matching + **iPHoP (v1.4.2)** fallback (`≥ 1 kb`, GTDB r226, score ≥ 90), with optional **CHERRY** cross-validation, interactive Phage–Host Sankey diagrams, and zoomable **Genome Evidence Maps** (SVG export).
+  - **Lifestyle & Taxonomy:** **Graphage** (+ optional **PhaTYP**) and marker **VOG-HMM** (+ optional **PhaGCN**).
+- **3D Structural Homology Search:**
+  - **Foldseek Structure Search:** Search `.pdb`/`.cif` structures or protein FASTA sequences (via **ProstT5** 3Di) against **2,160,765** non-singleton PhageScope protein families.
+  - **TM-Vec / DeepBLAST:** Nucleotide FASTA remote structural similarity search against Swiss-Prot.
+- **Comparative Genomics & Publication Figures:** MMseqs2 genome clustering, linear/circular BLASTP alignments, Alfpy comparative trees, circular/linear ORF maps, and embedded **Mol\*** 3D viewers with direct **SVG / PNG / PDB / mmCIF / GFF3 / FASTA** export.
+
+---
+
+## Programmatic Access & Bulk Downloads (CC BY 4.0)
+
+All datasets, annotations, host provenance tables, and 3D structure bundles are openly accessible without authentication via the [Download](https://phagescope.deepomics.org/download) page or the public read-only REST API (`https://phagescope.deepomics.org/api`):
+
+```bash
+# 1. Fetch JSON metadata for Escherichia phage P2 (NC_001609.1)
+curl -s "https://phagescope.deepomics.org/api/phage/detail?accid=NC_001609.1" | python3 -m json.tool | head -n 25
+
+# 2. Download nucleotide FASTA and GFF3 annotation
+curl -s "https://phagescope.deepomics.org/api/phage/fasta/?phageid=20" -o phage_20.fasta
+curl -s "https://phagescope.deepomics.org/api/phage/gff/?phageid=20"   -o phage_20.gff3
+
+# 3. Download the v2.2 Direct-Evidence Host Annotation Provenance archive (30 MB)
+curl -LO https://phagescope.deepomics.org/public-downloads/host-provenance/phagescope-host-provenance-2026-12-18.tar.gz
+
+# 4. Download protein family members table and 3D structure archive
+curl -s "https://phagescope.deepomics.org/api/protein_family/members.tsv?family_id=PF_3958225" -o PF_3958225_members.tsv
+curl -s "https://phagescope.deepomics.org/api/protein/structure/bulk/download/?family_id=PF_3958225" -o PF_3958225_3d.tar
+```
+
+Full API endpoints and Python pagination recipes are documented at [REST API and Bulk Downloads](https://phagescope.deepomics.org/tutorial/guide-api-and-downloads).
+
+---
+
+## Citation
+
+If you use PhageScope in your research, please cite:
+
+- **PhageScope 2.0:** Wang Y, Yang S, Wang R, Wang X, Li S. *PhageScope 2.0: a million-scale resource for integrated exploration of phage genomic, functional, and structural diversity.* **Nucleic Acids Research**, 2026, gkag1226. https://doi.org/10.1093/nar/gkag1226
+- **PhageScope 1.0:** Wang RH, Yang S, Liu Z, Zhang Y, Wang X, Xu Z, Wang J, Li SC. *PhageScope: a well-annotated bacteriophage database with automatic analyses and visualizations.* **Nucleic Acids Research**, 2024, 52(D1):D756–D761. https://doi.org/10.1093/nar/gkad979
+
+```bibtex
+@article{Wang2026PhageScope2,
+  title   = {{PhageScope} 2.0: a million-scale resource for integrated exploration of phage genomic, functional, and structural diversity},
+  author  = {Wang, Yichun and Yang, Shuo and Wang, Ruohan and Wang, Xueying and Li, Shuaicheng},
+  journal = {Nucleic Acids Research},
+  eid     = {gkag1226},
+  year    = {2026},
+  doi     = {10.1093/nar/gkag1226}
+}
+
+@article{Wang2024PhageScope,
+  title   = {{PhageScope}: a well-annotated bacteriophage database with automatic analyses and visualizations},
+  author  = {Wang, Ruo Han and Yang, Shuo and Liu, Zhixuan and Zhang, Yuanzheng and Wang, Xueying and Xu, Zixin and Wang, Jianping and Li, Shuai Cheng},
+  journal = {Nucleic Acids Research},
+  volume  = {52},
+  number  = {D1},
+  pages   = {D756--D761},
+  year    = {2024},
+  doi     = {10.1093/nar/gkad979}
+}
+```
+
+## Contact & Issues
+
+- **Bug Reports & Feature Requests:** [GitHub Issues](https://github.com/deepomicslab/PhageScope/issues)
+- **Principal Investigator:** Prof. Shuai Cheng Li (`shuaicli@cityu.edu.hk`)
+- **Platform Contact:** Shuo Yang (`syang58-c@my.cityu.edu.hk`)
