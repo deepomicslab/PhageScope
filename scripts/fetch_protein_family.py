@@ -10,8 +10,13 @@ Examples:
   # Show global protein family statistics across 12.61M PhageScope families
   python3 fetch_protein_family.py --stats
 
-  # Browse top 20 protein families in a functional class (e.g. lysis, tail, packaging)
+  # Browse top 20 protein families in a PHROG functional class (e.g. lysis, tail, "head and packaging")
   python3 fetch_protein_family.py --browse-class lysis --pagesize 20 --out-dir out_pf
+
+  # Filter by both PHROG Level-1 class and Level-2 subcategory (e.g. Anti-CRISPR)
+  python3 fetch_protein_family.py \
+      --browse-class "moron, auxiliary metabolic gene and host takeover" \
+      --browse-subcategory "Anti-CRISPR" --pagesize 20 --out-dir out_pf
 
   # Fetch summary, members TSV, Newick tree, and synteny for family PF_3958225
   python3 fetch_protein_family.py --family-id PF_3958225 --members --tree --synteny --out-dir out_pf
@@ -82,9 +87,14 @@ def main() -> int:
     parser.add_argument(
         "--browse-class",
         default="",
-        help="Browse top protein families by dominant functional class (e.g. lysis, tail, packaging)",
+        help="Browse top protein families by PHROG dominant functional class (e.g. lysis, tail, 'head and packaging')",
     )
-    parser.add_argument("--pagesize", type=int, default=20, help="Page size for --browse-class (max 200, default 20)")
+    parser.add_argument(
+        "--browse-subcategory",
+        default="",
+        help="Filter browsed protein families by PHROG Level-2 dominant_subcategory (e.g. 'Anti-CRISPR', 'Endolysin')",
+    )
+    parser.add_argument("--pagesize", type=int, default=20, help="Page size for browse mode (max 500, default 20)")
     parser.add_argument("--family-id", default="", help="Protein family ID (e.g. PF_3958225)")
     parser.add_argument("--out-dir", type=Path, default=Path("protein_family_out"), help="Output directory")
     parser.add_argument("--members", action="store_true", help="Download full members.tsv table")
@@ -117,35 +127,48 @@ def main() -> int:
     if args.stats:
         stats = get_json(args.base_url, "/protein_families/stats/", {})
         print(json.dumps(stats, indent=2, ensure_ascii=False))
-        if not args.family_id and not args.browse_class:
+        if not args.family_id and not args.browse_class and not args.browse_subcategory:
             return 0
 
-    if args.browse_class:
-        psize = max(1, min(args.pagesize, 200))
-        data = get_json(
-            args.base_url,
-            "/protein_families/",
-            {"dominant_class": args.browse_class.strip(), "page": 1, "pagesize": psize},
-        )
+    if args.browse_class or args.browse_subcategory:
+        psize = max(1, min(args.pagesize, 500))
+        qparams: Dict[str, Any] = {"page": 1, "pagesize": psize}
+        label_parts = []
+        if args.browse_class.strip():
+            qparams["dominant_class"] = args.browse_class.strip()
+            label_parts.append(args.browse_class.strip())
+        if args.browse_subcategory.strip():
+            qparams["dominant_subcategory"] = args.browse_subcategory.strip()
+            label_parts.append(args.browse_subcategory.strip())
+        label = " / ".join(label_parts)
+        data = get_json(args.base_url, "/protein_families/", qparams)
         results = data.get("results") or []
         print(
-            f"Functional class '{args.browse_class}': total={data.get('count', 0):,} families "
+            f"Filter '{label}': total={data.get('count', 0):,} families "
             f"(showing top {len(results)})"
         )
         args.out_dir.mkdir(parents=True, exist_ok=True)
-        out_tsv = args.out_dir / f"families_{safe_filename(args.browse_class.strip(), 'class')}.tsv"
+        out_tsv = args.out_dir / f"families_{safe_filename('_'.join(label_parts), 'browse')}.tsv"
         fields = [
-            "family_id", "consensus_product", "dominant_class",
-            "member_count", "db_member_count", "subfamily_count", "representative_protein_id",
+            "family_id",
+            "consensus_product",
+            "dominant_class",
+            "dominant_subcategory",
+            "dominant_class_frac",
+            "member_count",
+            "db_member_count",
+            "subfamily_count",
+            "representative_protein_id",
         ]
         with open(out_tsv, "w", encoding="utf-8", newline="") as fh:
             w = csv.DictWriter(fh, fieldnames=fields, delimiter="\t", extrasaction="ignore", lineterminator="\n")
             w.writeheader()
             for r in results:
                 w.writerow(r)
+                subcat = r.get("dominant_subcategory") or "-"
                 print(
                     f"  {r.get('family_id')} | members={r.get('member_count')} | "
-                    f"subfamilies={r.get('subfamily_count')} | {r.get('consensus_product')}"
+                    f"subcat={subcat} | {r.get('consensus_product')}"
                 )
         print(f"Saved browse table -> {out_tsv}")
         if not args.family_id:

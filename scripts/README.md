@@ -19,8 +19,9 @@ No registration, API key, or third-party `pip` packages are required.
 | :--- | :--- |
 | [`fetch_phages.py`](fetch_phages.py) | Query phage metadata and vOTU details via `/api/phage/` & `/api/votu/detail/`, export metadata TSVs, and batch-download `.fasta`, `.gff3`, and `.gbk` files. |
 | [`fetch_votu_members.py`](fetch_votu_members.py) | Browse 607,395 species-level MIUViG vOTUs (`/api/votu/`) and export member genome tables and accession lists (`/api/votu/members/`) with optional CheckV quality and representative filters. |
-| [`fetch_protein_family.py`](fetch_protein_family.py) | Inspect global protein family stats (`--stats`), browse families by functional class (`--browse-class lysis`), and download family `members.tsv`, FAMSA/FastTree trees (`.json` & `.nwk`), synteny JSON, and paginated 3D `.tar` archives (`--after` resume). |
+| [`fetch_protein_family.py`](fetch_protein_family.py) | Inspect global protein family stats (`--stats`), browse families by PHROG Level-1 class and Level-2 subcategory (`--browse-class`, `--browse-subcategory`, `pagesize <= 500`), and download family `members.tsv`, FAMSA/FastTree trees (`.json` & `.nwk`), synteny JSON, and paginated 3D `.tar` archives (`--after` resume). |
 | [`fetch_protein_structure.py`](fetch_protein_structure.py) | Batch-check 3D structure availability across PhageScope's 9 structural sources (`<= 200` IDs/request) and download best primary `.pdb`/`.cif` models. |
+| [`fetch_task_result.py`](fetch_task_result.py) | Poll and download online PhageScope analysis task results (`/api/tasks/detail/`, `/phages/`, `/proteins/`, Annotation v3 `/evidence/`, `/modules/`, raw result files) for both public Demo tasks and private tasks authenticated via Workspace Access Code (`X-Task-Token` header). |
 
 ### 3. Host Screening, Biosafety & Offline Downstream Utilities
 | Script | Purpose |
@@ -29,6 +30,7 @@ No registration, API key, or third-party `pip` packages are required.
 | [`screen_phage_safety.py`](screen_phage_safety.py) | Build a biosafety & therapeutic suitability matrix TSV (lifestyle, CheckV completeness, VFDB virulence factors, CARD AMR genes, anti-CRISPRs, CRISPR arrays, tRNAs, terminators) and export `strict_lytic_safe` accession lists. |
 | [`extract_proteins_from_gff.py`](extract_proteins_from_gff.py) | Convert downloaded PhageScope `.fasta` + `.gff3` pairs offline into translated protein FASTA (`.faa`, Table 11), CDS FASTA (`.ffn`), and flat gene tables (`.tsv`), with optional `--product-filter` regex. |
 | [`summarize_phage_cohort.py`](summarize_phage_cohort.py) | Stream-summarize and optionally filter any PhageScope metadata TSV (including multi-million-row `all_phage_meta_data_v2.tsv`): CheckV completeness, lifestyle, length quartiles/N50, top hosts, host sources, and taxonomy in text or Markdown. |
+| [`filter_protein_tsv.py`](filter_protein_tsv.py) | Header-safe streaming filter and summary utility for the 20-column PhageScope annotated protein TSV (`all_phage_annotated_protein_meta_data_v2.tsv`, `17.41 GB` / `71.97M` rows, with `Protein_subcategory` at col 10); supports local `.tsv`/`.tsv.gz` files and remote HTTP Range sampling (`--sample-url`). |
 
 ---
 
@@ -74,18 +76,35 @@ python3 scripts/check_structure_for_foldseek.py my_model.pdb \
   --clean my_model_chainA.pdb --chain A --model 1 --strip-hetatm
 ```
 
-### Explore Protein Families & Bulk 3D Structures
+### Explore Protein Families, 20-Column Protein TSVs & Bulk 3D Structures
 ```bash
-# Discover top lysis protein families
-python3 scripts/fetch_protein_family.py --browse-class lysis --pagesize 20 --out-dir out_pf
+# Discover top Anti-CRISPR protein families via PHROG Level-1 + Level-2 filters
+python3 scripts/fetch_protein_family.py \
+  --browse-class "moron, auxiliary metabolic gene and host takeover" \
+  --browse-subcategory "Anti-CRISPR" --pagesize 20 --out-dir out_pf
 
 # Export members, tree, synteny, and first 3D .tar page for a family
 python3 scripts/fetch_protein_family.py \
-  --family-id PF_3958225 --members --tree --synteny --structures --max-structure-pages 1 --out-dir out_pf
+  --family-id PF_7780712 --members --tree --synteny --structures --max-structure-pages 1 --out-dir out_pf
 
 # Batch-check and download best 3D models for specific protein IDs
 python3 scripts/fetch_protein_structure.py \
   --protein-id "3300013102.a:Ga0157371_10012247_7" --download --out-dir out_3d
+
+# Smoke-test header-safe streaming on a 2 MB remote slice of the 20-column bulk protein TSV
+python3 scripts/filter_protein_tsv.py --sample-url --sample-mb 2 --summary
+```
+
+### Fetch Online Analysis Task Results (Public Demo & Private `X-Task-Token`)
+```bash
+# Inspect and export results for a public Demo task (Annotation v3 demo 48682)
+python3 scripts/fetch_task_result.py \
+  --task-id 48682 --phages --proteins --evidence --out-dir demo_48682
+
+# Fetch a private task using its Workspace Access Code (<TASK_ID>-<TOKEN>)
+# Tokens are sent via the X-Task-Token HTTP header (or set PHAGESCOPE_TASK_TOKEN env var)
+python3 scripts/fetch_task_result.py \
+  --access-code "12345-<YOUR_16_CHAR_TOKEN>" --phages --proteins --out-dir task_12345
 ```
 
 ### Browse & Export Species-Level MIUViG vOTUs
@@ -107,6 +126,7 @@ python3 scripts/fetch_votu_members.py \
 
 ## Documentation
 
+- [API & Bulk Data Changelog](../API_CHANGELOG.md)
 - [REST API and Bulk Downloads Guide](https://phagescope.deepomics.org/tutorial/guide-api-and-downloads)
 - [Data Downloads & Schemas](https://phagescope.deepomics.org/tutorial/database-download)
 - [Web Platform](https://phagescope.deepomics.org)
