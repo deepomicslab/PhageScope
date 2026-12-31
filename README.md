@@ -35,7 +35,7 @@
 | **Direct-Evidence Host Atlas** | **910,323** resolved core phages (**67.4%**) across **80** phyla, **2,421** genera, **6,811** species | Curated isolates, excised/aligned prophages, 4.49M CRISPR spacers, 2.06M host tRNAs, 95% ANI vOTU consensus; formal 6-rank **NCBI Taxonomy** |
 | **Proteins & Protein Families** | **131,511,404** indexed proteins (**71,973,306** core); **12,610,425** families & **15,570,596** subfamilies | **PHROG 10 categories / 59 subcategories** (20-column bulk TSV, `17.41 GB`), two-stage MMseqs2 clustering, **FAMSA + FastTree (LG+CAT)** trees, and gene-neighborhood synteny |
 | **3D Protein Structures** | **31.2 million** 3D protein structure models directly covering **6.67M** core proteins (**58.3M+** clustered members) | **9** sources (**RCSB PDB**, **METAVR** AF3, **VAD** AF2, **BFVD v3**, **PhaRBP**, **Viro3D**, **ESMFold**, **GMPS**, **Phold**); embedded **Mol\*** viewer |
-| **Functional & Safety Elements** | **8.48M** terminators · **5.88M** transmembrane · **1.25M** tRNA/tmRNA · **436.7K** anti-CRISPR · **96.9K** CRISPR arrays · **52.1K** VFDB virulence factors · **3.1K** CARD AMR genes | TransTermHP, TMHMM, ARAGORN, tRNAscan-SE, Anti-CRISPRdb, AcRanker, CRISPRCasFinder, VFDB, CARD |
+| **Functional & Safety Elements** | **8.48M** terminators · **5.88M** transmembrane · **1.25M** tRNA/tmRNA · **436.7K** anti-CRISPR · **96.9K** CRISPR arrays · **63,728** virulence factors · **6,017** AMR & stress resistance genes (`2,203` Clinical AMR, `1,904` Biocide, `1,910` Stress) | TransTermHP, TMHMM, ARAGORN, tRNAscan-SE, Anti-CRISPRdb, AcRanker, CRISPRCasFinder, **ARVF v2** (AMRFinderPlus, CARD, ResFinder, VFDB) |
 
 <p align="center">
   <img src="https://phagescope.deepomics.org/tutorial-assets/Figures/overview.jpg" alt="PhageScope platform overview" width="800" />
@@ -52,6 +52,7 @@ Run full pipelines or individual modules directly in the browser without install
 - **Host, Taxonomy & Lifestyle (with Cross-Validation):**
   - **Host Assignment (v2.2):** Direct biological evidence matching + **iPHoP (v1.4.2)** fallback (`≥ 1 kb`, GTDB r226, score ≥ 90), with optional **CHERRY** cross-validation, interactive Phage–Host Sankey diagrams, and zoomable **Genome Evidence Maps**.
   - **Taxonomy & Lifestyle:** **ICTV MSL41.v1** classification via **taxMyPhage + geNomad + VITAP** (optional **PhaGCN** and legacy **HMM/VOG**) and lifestyle prediction via **Graphage** (optional **PhaTYP**).
+- **Safety & Cargo Screening (ARVF v2):** Multi-database screening for AMR & stress resistance genes (**Clinical AMR**, **Biocide**, **Stress**) and virulence factors via **AMRFinderPlus v4.2.22 + CARD v4.0.2 + ResFinder + VFDB 2026** with phage-intrinsic filtering (**Guard v3**), 12 kb operon context, and interactive Resistome/Virulome Landscape, Circos Chord, and Genomic Locus views.
 - **3D Structural Homology Search:**
   - **Foldseek Structure Search:** Search `.pdb`/`.cif` structures or protein FASTA sequences (via **ProstT5** 3Di) against **2,160,765** non-singleton PhageScope protein families.
   - **TM-Vec / DeepBLAST:** Nucleotide FASTA remote structural similarity search against Swiss-Prot.
@@ -71,9 +72,10 @@ Zero-dependency Python 3 (3.8+) command-line utilities for validating web upload
 | **Public API** | [`scripts/fetch_votu_members.py`](scripts/fetch_votu_members.py) | Browse 607,395 MIUViG vOTUs and export member genome tables and accession lists by CheckV quality. |
 | **Public API** | [`scripts/fetch_protein_family.py`](scripts/fetch_protein_family.py) | Browse families by PHROG Level-1 class & Level-2 subcategory (`--browse-class`, `--browse-subcategory`) and export `members.tsv`, FAMSA/FastTree trees (`.nwk`), synteny JSON, and paginated 3D `.tar` bundles. |
 | **Public API** | [`scripts/fetch_protein_structure.py`](scripts/fetch_protein_structure.py) | Batch-check 9-source 3D structure availability (`<= 200` IDs/request) and download best `.pdb`/`.cif` models. |
-| **Online Tasks** | [`scripts/fetch_task_result.py`](scripts/fetch_task_result.py) | Poll and download results for public Demo tasks or private online tasks authenticated via Workspace Access Code (`X-Task-Token` header). |
+| **Public API** | [`scripts/fetch_arvf.py`](scripts/fetch_arvf.py) | Inspect ARVF v2 facets (`--facets`), filter AMR & stress resistance (`6,017`) or virulence factor (`63,728`) catalogs, and stream 27-column TSVs (`--export-tsv`). |
+| **Online Tasks** | [`scripts/fetch_task_result.py`](scripts/fetch_task_result.py) | Poll and download results for public Demo tasks (incl. ARVF v2 TSV export on Demo `204`) or private online tasks authenticated via Workspace Access Code (`X-Task-Token` header). |
 | **Host & Safety** | [`scripts/filter_host_provenance.py`](scripts/filter_host_provenance.py) | Download and filter the 30 MB v2.2 Direct-Evidence Host Provenance archive (`1.35M` phages) by taxon, rank, dataset, `--direct-only`, and `--isolates-only`. |
-| **Host & Safety** | [`scripts/screen_phage_safety.py`](scripts/screen_phage_safety.py) | Build a biosafety matrix TSV (lifestyle, CheckV, VFDB virulence, CARD AMR, anti-CRISPR, CRISPR, tRNAs) and export `strict_lytic_safe` candidates. |
+| **Host & Safety** | [`scripts/screen_phage_safety.py`](scripts/screen_phage_safety.py) | Build an ARVF v2 biosafety matrix TSV (lifestyle, CheckV, Clinical AMR / Biocide / Stress breakdown, VFDB categories, anti-CRISPR, CRISPR, tRNAs) and export `strict_lytic_safe` candidates. |
 | **Offline Tools** | [`scripts/extract_proteins_from_gff.py`](scripts/extract_proteins_from_gff.py) | Convert PhageScope `.fasta` + `.gff3` pairs offline into Table 11 `.faa` proteins, `.ffn` CDS, and gene TSVs with `--product-filter`. |
 | **Offline Tools** | [`scripts/summarize_phage_cohort.py`](scripts/summarize_phage_cohort.py) | Stream-summarize and filter any PhageScope metadata TSV (CheckV, lifestyle, length quartiles/N50, top hosts & taxa) in text or Markdown. |
 | **Offline Tools** | [`scripts/filter_protein_tsv.py`](scripts/filter_protein_tsv.py) | Header-safe streaming filter & summary for the **20-column** annotated protein TSV (`17.41 GB`, `71.97M` rows, with `Protein_subcategory` at col 10), including remote HTTP Range sampling. |
@@ -104,11 +106,15 @@ curl -s "https://phagescope.deepomics.org/api/protein/structure/bulk/download/?f
 curl -H "X-Task-Token: <YOUR_16_CHAR_TOKEN>" \
   "https://phagescope.deepomics.org/api/tasks/detail/?taskid=<TASK_ID>"
 
-# 6. Stream the 20-column merged annotated protein TSV (17.41 GB, 71.97M rows; parse by header name)
+# 6. Query ARVF v2 AMR & Stress Resistance facets and export filtered 27-column TSVs
+curl -s "https://phagescope.deepomics.org/api/phage_antimicrobial_resistance_gene/facets/" | python3 -m json.tool | head -n 25
+curl -s "https://phagescope.deepomics.org/api/phage_antimicrobial_resistance_gene/export/?element_type=Clinical%20AMR&confidence_tier=High" -o clinical_amr_high.tsv
+
+# 7. Stream the 20-column merged annotated protein TSV (17.41 GB, 71.97M rows; parse by header name)
 curl -LO https://phageapi.deepomics.org/files/Download/Annotated_protein_meta_data_v2/all_phage_annotated_protein_meta_data_v2.tsv
 ```
 
-A permanent versioned snapshot of the core PhageScope v2.2 metadata, direct-evidence host provenance, and functional element tables is archived on Zenodo ([doi:10.5281/zenodo.25555734](https://doi.org/10.5281/zenodo.25555734)). See [`API_CHANGELOG.md`](API_CHANGELOG.md) for schema migrations (`19 -> 20` protein columns, `X-Task-Token` auth, `pagesize <= 500`) and [REST API and Bulk Downloads](https://phagescope.deepomics.org/tutorial/guide-api-and-downloads) for full API documentation.
+A permanent versioned snapshot of the core PhageScope v2.2 metadata, direct-evidence host provenance, and functional element tables is archived on Zenodo ([doi:10.5281/zenodo.25555734](https://doi.org/10.5281/zenodo.25555734)). See [`API_CHANGELOG.md`](API_CHANGELOG.md) for schema migrations (ARVF v2 27-column TSVs, `19 -> 20` protein columns, `X-Task-Token` auth, `pagesize <= 500`) and [REST API and Bulk Downloads](https://phagescope.deepomics.org/tutorial/guide-api-and-downloads) for full API documentation.
 
 ---
 

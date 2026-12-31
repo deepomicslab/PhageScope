@@ -6,6 +6,30 @@ For runnable zero-dependency Python examples covering every feature below, see [
 
 ---
 
+## 2026-12-31 — ARVF v2 Multi-Database Re-Annotation, 27-Column TSVs & Online Screening Upgrade
+
+### Database Re-Annotation (AMRFinderPlus + CARD + ResFinder + VFDB + Guard v3)
+Re-annotated all `71,855,956` core phage protein records across 23 datasets using the unified **ARVF v2** multi-database engine (**AMRFinderPlus v4.2.22 `--plus`**, **CARD v4.0.2**, **ResFinder**, **VFDB 2026 setA/setB**) with phage-intrinsic false-positive filtering (**Guard v3**) and 12 kb genomic operon context:
+
+- **AMR & Stress Resistance Genes** (`/api/phage_antimicrobial_resistance_gene/`): **`6,017`** entries across **`3,782`** phages and **`261`** distinct genes (`2,203` **Clinical AMR** [`2,090` High, `113` Moderate], `1,904` **Biocide** [High], `1,910` **Stress** [High]).
+- **Virulence Factors** (`/api/phage_virulent_factor/`): **`63,728`** entries across **`28,400`** phages, **`1,015`** distinct genes, and **`14`** VFDB categories (`59,845` High, `3,883` Moderate).
+
+### Expanded REST API & Streaming 27-Column TSV Exports
+- **New Facet & Streaming Export Endpoints:**
+  - `GET /api/phage_antimicrobial_resistance_gene/facets/` and `/export/`
+  - `GET /api/phage_virulent_factor/facets/` and `/export/`
+- **New Query Parameters:**
+  - **AMR:** `search`, `element_type` (`Clinical AMR`, `Biocide`, `Stress`), `confidence_tier` (`High`, `Moderate`), `drug_class`, `mechanism`, `dataset`, `lifestyle`, `consensus_min`, `ordering`.
+  - **VF:** `search`, `confidence_tier`, `vf_category`, `dataset`, `lifestyle`, `consensus_min`, `ordering`.
+- **Schema Expansion (Bulk & Export TSVs → 27 Columns):** All per-dataset v2 downloads under `Antimicrobial_resistance_gene_meta_data_v2/` and `Virulent_factor_meta_data_v2/` and `/export/` responses now emit **27 tab-separated columns** (always parse by header name, never by fixed column index). Existing `/api/phage/arvf/?phageid=<ID>` payloads retain legacy keys (`Protein_id`, `Aligned_Protein_in_CARD`, `Aligned_Protein_in_VFDB`, `Phage_Acession_ID`, `dataset`) alongside the new v2 fields (`gene_symbol`, `element_type`, `drug_class`, `resistance_mechanism`, `vf_category`, `vf_name`, `confidence_tier`, `supporting_dbs`, `consensus_count`, `identity`, `qcov`, `tcov`, `evalue`, `bitscore`, `operon_context`, etc.).
+- **Helper Scripts:** Added [`scripts/fetch_arvf.py`](scripts/fetch_arvf.py) and updated [`scripts/screen_phage_safety.py`](scripts/screen_phage_safety.py) (`clinical_amr_count`, `biocide_count`, `stress_count`, `amr_genes`, `vf_genes`, `--allow-nonclinical-amr`).
+
+### Online ARVF v2 Task Module
+- `GET /api/tasks/result/modules/?taskid=<ID>&module=arvf` now returns `schema_version: "v2"` with structured `arvg_arg`, `arvg_vfr`, and `summary` objects (legacy v1 tasks remain backward-compatible; public Demo `204` uses ARVF v2).
+- Updated [`scripts/fetch_task_result.py`](scripts/fetch_task_result.py) to auto-export `task_<id>_arvf_amr.tsv` and `task_<id>_arvf_vf.tsv` when fetching `--module arvf`, support explicit `output/...` paths in `--download-file` (e.g., `output/rawdata/arvf/arvf_summary.json`), and surface `HTTP 410` (`RESULT_ARCHIVED` / `RESULT_UNAVAILABLE`) for archived historical tasks.
+
+---
+
 ## 2026-12-29 — Submission Idempotency & Missing-Module Status Hardening
 
 - **Content-Bound Idempotency (`POST /analyze/*`)**: Requests supplying `X-Idempotency-Key` are now bound to the full request content hash (including uploaded FASTA/FASTQ payload bytes). Reusing an existing key with a different payload returns `HTTP 409` (`IDEMPOTENCY_KEY_CONFLICT`) rather than silently returning an unrelated task.
@@ -31,7 +55,7 @@ Newly submitted online analysis tasks (`POST /analyze/*`) are now private to the
 - **Migration Example:** See [`scripts/fetch_task_result.py`](scripts/fetch_task_result.py):
   ```bash
   # Inspect a public Demo task (no token needed)
-  python3 scripts/fetch_task_result.py --task-id 48682 --summary
+  python3 scripts/fetch_task_result.py --task-id 48682
 
   # Fetch a private task using its Workspace Access Code (<TASK_ID>-<TOKEN>)
   python3 scripts/fetch_task_result.py --access-code "12345-<YOUR_TOKEN>" --phages --proteins --out-dir task_out/

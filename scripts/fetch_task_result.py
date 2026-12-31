@@ -14,16 +14,20 @@ Examples:
   # Inspect a public Demo task (Annotation v3 demo, no token required)
   python3 fetch_task_result.py --task-id 48682 --phages --proteins --out-dir demo_48682
 
+  # Fetch ARVF v2 results (AMR & Stress Resistance + Virulence Factor TSVs & JSON) from Demo 204
+  python3 fetch_task_result.py --task-id 204 --module arvf --out-dir demo_204
+
   # Fetch a private task using its Workspace Access Code (<TASK_ID>-<TOKEN>)
   python3 fetch_task_result.py --access-code "12345-YOUR_16_CHAR_TOKEN" \
       --phages --proteins --evidence --out-dir task_12345
 
   # Poll until a running private task finishes, using token from environment variable
   export PHAGESCOPE_TASK_TOKEN="YOUR_16_CHAR_TOKEN"
-  python3 fetch_task_result.py --task-id 12345 --wait --module host --out-dir task_12345
+  python3 fetch_task_result.py --task-id 12345 --wait --module arvf,host --out-dir task_12345
 
-  # Download a raw result file (e.g. phage.tsv or protein.tsv) from a task
+  # Download a raw result file (under output/result/, or pass an explicit output/... path)
   python3 fetch_task_result.py --task-id 48682 --download-file protein.tsv --out-dir demo_48682
+  python3 fetch_task_result.py --task-id 204 --download-file output/rawdata/arvf/arvf_summary.json --out-dir demo_204
 """
 import argparse
 import csv
@@ -39,9 +43,12 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 DEFAULT_BASE = "https://phagescope.deepomics.org/api"
-USER_AGENT = "PhageScope-Scripts/1.1 (https://github.com/deepomicslab/PhageScope)"
+USER_AGENT = "PhageScope-Scripts/1.2 (https://github.com/deepomicslab/PhageScope)"
 VALID_MODULES = {
     "lifestyle",
+    "lifestyle_evidence",
+    "lifestyle_phatyp",
+    "lifestyle_graphage",
     "host",
     "transmembrane",
     "cluster",
@@ -52,6 +59,8 @@ VALID_MODULES = {
     "arvf",
     "terminator",
     "taxonomic",
+    "structure_search",
+    "structure_search_foldseek",
 }
 
 
@@ -110,6 +119,11 @@ def describe_http_error(exc: urllib.error.HTTPError) -> str:
             "HTTP 403 TASK_ACCESS_DENIED — This task is private. Copy its Access Code "
             "(<TASK_ID>-<TOKEN>) from Workspace and pass --access-code (or set PHAGESCOPE_TASK_TOKEN)."
         )
+    if exc.code == 410 or parsed_code in ("RESULT_ARCHIVED", "RESULT_UNAVAILABLE"):
+        return (
+            f"HTTP 410 {parsed_code or 'GONE'} — "
+            f"{parsed_detail or 'Historical task outputs have been archived or are no longer available online.'}"
+        )
     if exc.code == 409 and parsed_code in ("RESULT_NOT_READY", "RESULT_FAILED"):
         return f"HTTP 409 {parsed_code} — {parsed_detail or 'Task results are not ready.'}"
     if exc.code == 404 and parsed_code == "MODULE_NOT_EXECUTED":
@@ -164,7 +178,7 @@ def write_rows_tsv(rows: List[Dict[str, Any]], out_path: Path) -> None:
             if not isinstance(row, dict):
                 continue
             flat = {
-                k: json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v
+                k: json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else ("" if v is None else v)
                 for k, v in row.items()
             }
             w.writerow(flat)
@@ -175,7 +189,7 @@ def main() -> int:
         description="Inspect and download results from a PhageScope online analysis task (public or private)."
     )
     parser.add_argument("--base-url", default=DEFAULT_BASE, help="PhageScope API base URL")
-    parser.add_argument("--task-id", default="", help="Numeric PhageScope Task ID (e.g. 48682)")
+    parser.add_argument("--task-id", default="", help="Numeric PhageScope Task ID (e.g. 48682 or 204)")
     parser.add_argument(
         "--access-code",
         default="",
@@ -216,14 +230,15 @@ def main() -> int:
     parser.add_argument(
         "--module",
         default="",
-        help="Comma-separated module results to fetch via /tasks/result/modules/ (e.g. host,lifestyle,trna)",
+        help="Comma-separated module results to fetch via /tasks/result/modules/ (e.g. arvf,host,lifestyle,trna)",
     )
     parser.add_argument(
         "--download-file",
         default="",
         help=(
-            "Raw file under output/result/ to download via /tasks/result/download/<uploadpath>/output/result/<file>/ "
-            "(e.g. protein.tsv, phage.tsv, phage.gff3)"
+            "Raw file to download via /tasks/result/download/<uploadpath>/<path>/. "
+            "Shorthand filenames (e.g. protein.tsv, phage.tsv, phage.gff3) resolve under output/result/; "
+            "explicit paths starting with output/ (e.g. output/rawdata/arvf/arvf_summary.json) are used directly."
         ),
     )
     parser.add_argument("--out-dir", type=Path, default=Path("task_result_out"), help="Output directory")
@@ -285,7 +300,9 @@ def main() -> int:
     info = detail_payload.get("results") or {}
     # Never write raw access_token back to disk in exported metadata
     safe_info = {k: v for k, v in info.items() if k != "access_token"}
-    print(f"Task {info.get('id', task_id)} | {info.get('analysis_type')} | status={info.get('status')} (phase={info.get('phase')})")
+    avail = info.get("result_availability")
+    avail_str = f" | availability={avail}" if avail else ""
+    print(f"Task {info.get('id', task_id)} | {info.get('analysis_type')} | status={info.get('status')} (phase={info.get('phase')}){avail_str}")
     print(f"  Name       : {info.get('name')}")
     print(f"  Modules    : {info.get('modulelist')}")
     print(f"  Created at : {info.get('created_at')}")
@@ -362,7 +379,21 @@ def main() -> int:
                 )
                 mpath = args.out_dir / f"task_{task_id}_module_{safe_filename(mod)}.json"
                 mpath.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
-                print(f"Saved module '{mod}' -> {mpath}")
+                if mod == "arvf" and isinstance(payload.get("results"), dict):
+                    arvf_res = payload["results"]
+                    schema_ver = arvf_res.get("schema_version") or "v1"
+                    arg_rows = arvf_res.get("arvg_arg") or []
+                    vf_rows = arvf_res.get("arvg_vfr") or []
+                    arg_path = args.out_dir / f"task_{task_id}_arvf_amr.tsv"
+                    vf_path = args.out_dir / f"task_{task_id}_arvf_vf.tsv"
+                    write_rows_tsv(arg_rows, arg_path)
+                    write_rows_tsv(vf_rows, vf_path)
+                    print(
+                        f"Saved module 'arvf' (schema={schema_ver}: {len(arg_rows):,} AMR/Stress, {len(vf_rows):,} VF) -> "
+                        f"{mpath}, {arg_path}, {vf_path}"
+                    )
+                else:
+                    print(f"Saved module '{mod}' -> {mpath}")
             except urllib.error.HTTPError as exc:
                 print(f"[WARN] /tasks/result/modules/?module={mod}: {describe_http_error(exc)}", file=sys.stderr)
 
@@ -375,8 +406,12 @@ def main() -> int:
         if ".." in Path(rel_file).parts:
             print(f"[ERROR] Invalid --download-file path: {rel_file!r}", file=sys.stderr)
             return 2
-        dl_url = f"{args.base_url.rstrip('/')}/tasks/result/download/{uploadpath}/output/result/{rel_file}/"
-        out_file = args.out_dir / f"task_{task_id}_{safe_filename(rel_file)}"
+        if rel_file.startswith("output/"):
+            rel_path = rel_file
+        else:
+            rel_path = f"output/result/{rel_file}"
+        dl_url = f"{args.base_url.rstrip('/')}/tasks/result/download/{uploadpath}/{rel_path.rstrip('/')}/"
+        out_file = args.out_dir / f"task_{task_id}_{safe_filename(Path(rel_file).name)}"
         try:
             with http_get_response(dl_url, headers=headers, timeout=120) as resp, open(out_file, "wb") as fh:
                 while True:
